@@ -1,0 +1,212 @@
+IDIOT Project Progress Report
+===========================
+
+1) What the project is
+----------------------
+This project is a voice-enabled personal assistant built as a small command-driven app. The design follows a simple loop:
+
+- get input
+- decide what the user meant
+- perform an action or answer a question
+- respond back
+
+The important architectural idea is that input and output are isolated from the main loop. That is why the app can work with either keyboard input or microphone input without changing the command logic.
+
+Core files:
+- main.py
+- assistant/command_router.py
+- assistant/utils.py
+- assistant/speech_to_text.py
+- assistant/text_to_speech.py
+- config.py
+
+2) What was built so far
+------------------------
+A. Core assistant loop
+In main.py, the app starts and runs a loop:
+- greet the user
+- read input
+- route it
+- respond
+
+This loop was originally keyboard-based with input(), but it was refactored to use a single input abstraction.
+
+B. Command routing
+In assistant/command_router.py, the assistant checks user text against a command table and routes to handlers like:
+- time
+- date
+- open apps
+- search
+- website
+- exit
+
+If nothing matches, it passes the text to the LLM layer.
+
+C. Shared input abstraction
+In assistant/utils.py, we created a unified get_input() function.
+
+This was the key architecture decision:
+- if INPUT_MODE == "voice", use the mic
+- otherwise, use input()
+
+This means the rest of the app does not care whether the source is keyboard or voice.
+
+D. Speech-to-text
+In assistant/speech_to_text.py, we implemented a microphone listener using SpeechRecognition.
+
+It does:
+- open default microphone
+- calibrate ambient noise
+- listen for speech
+- call Google recognition
+- return the recognized text
+
+This was the stage where we moved from plain text input to actual voice input.
+
+E. Text-to-speech
+In assistant/text_to_speech.py, we changed the output layer from a single backend to a layered solution:
+- first try Windows SAPI
+- fallback to pyttsx3
+
+This was necessary because the default pyttsx3 backend behaved inconsistently on this machine even though it initialized.
+
+3) What we used
+----------------
+Core Python:
+- Python 3
+- standard library modules such as datetime, time, subprocess, os, platform
+
+Speech-to-text:
+- SpeechRecognition
+- PyAudio
+
+Text-to-speech:
+- win32com.client / Windows SAPI
+- pyttsx3 as fallback
+
+Project config:
+Everything is centralized in config.py, which contains:
+- assistant name
+- model config
+- input mode
+- microphone settings
+- recognition language
+- TTS rate and voice
+
+This keeps the app configurable in one place instead of spreading values across files.
+
+4) Mistakes we encountered
+--------------------------
+Mistake 1: STT file was still a placeholder
+The speech module started empty. That meant the app had no voice pipeline yet.
+
+Mistake 2: dependency import issue
+We hit an unresolved speech_recognition import because the project venv did not yet have the dependency installed. This was fixed by installing the required packages into the workspace environment.
+
+Mistake 3: voice mode was not yet wired into the main loop
+We had a working app, but it still accepted keyboard input only. The fix was to create get_input() and route everything through it.
+
+Mistake 4: slow or noisy mic capture
+The recognition would sometimes fail because:
+- ambient noise was too high
+- the listening timeout was too short
+- the mic input was poor
+
+We solved this by increasing the ambient noise calibration and listen timeout.
+
+Mistake 5: recognition language mismatch
+We initially used US English. We changed it to Indian English:
+- en-US -> en-IN
+
+This helps when the speaker has an Indian accent.
+
+Mistake 6: TTS backend was too fast or silent
+The app would sometimes speak too quickly or not speak at all depending on the machine and voice backend. We:
+- reduced the TTS rate
+- switched to Windows SAPI
+- kept pyttsx3 as fallback
+
+This was a real debugging discovery: the issue was not the command loop; it was the output backend on Windows.
+
+5) How we debugged it
+---------------------
+The debugging approach was systematic.
+
+Step 1: isolate the problem
+We checked whether the failure was in:
+- mic input
+- speech recognition
+- command routing
+- TTS output
+
+We did this by observing the app logs and trying small, focused tests.
+
+Step 2: validate the environment
+We installed requirements and verified the project compiled successfully using:
+- python -m compileall .
+
+This confirmed the code was syntactically valid.
+
+Step 3: confirm the mic and STT flow
+We saw output like:
+- Listening...
+- Recognized: what time is it
+
+This proved that:
+- the mic was active
+- the audio was accepted
+- the recognized text reached the routing logic
+
+Step 4: confirm the app logic
+Once the recognized text appeared, the command router handled it and we saw:
+- You (voice): what time is it
+- then a response like IDIOT: It is 12:56 PM.
+
+This confirmed the command pipeline was working.
+
+Step 5: isolate TTS backend issues
+We ran direct tests with pyttsx3 and saw it could initialize but still produce no audible speech on this machine. That proved the problem was backend-specific, not app-logic-specific.
+
+Step 6: fix the backend strategy
+We moved to:
+- SAPI first
+- pyttsx3 fallback
+
+This preserves app structure while improving real output behavior on Windows.
+
+6) Current status of the project
+-------------------------------
+As of now, the project has reached a functional voice-enabled stage with these characteristics:
+
+- microphone input is working
+- speech recognition is working enough to understand commands
+- command routing is working
+- app architecture is clean and modular
+- voice output is improved with Windows-native SAPI fallback
+
+However, there is still one practical reality:
+- on some Windows machines, TTS can still be inconsistent depending on system audio output and voice availability
+
+So the project is in a good "working prototype" state, but not yet perfectly universal across all hardware.
+
+7) What we learned
+-------------------
+This project taught a very important architecture lesson:
+- keep input/output logic behind a single abstraction
+- do not hardcode mic or speaker logic into the main loop
+- keep config centralized
+- debug one layer at a time
+
+This is exactly why the app remains clean and easy to extend.
+
+8) Final summary
+----------------
+The project started as a simple command assistant with keyboard input. Over time, we added:
+- config-driven behavior
+- shared input abstraction
+- microphone speech recognition
+- speech output backend selection
+- Windows-specific voice fixes
+- debugging for translation of audio into commands
+
+The biggest improvement was not just “adding voice,” but designing the app so voice can be swapped in or out without breaking the rest of the assistant.

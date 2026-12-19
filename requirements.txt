@@ -1,0 +1,10 @@
+# Stage 2 (current): no third-party dependencies needed.
+# webbrowser, os, subprocess, datetime, platform are all in the Python standard library.
+
+# Stage 3 / 4
+pyttsx3
+SpeechRecognition
+PyAudio
+
+# Stage 5
+ollama
